@@ -61,6 +61,13 @@ jobs:
           print(p.read_text())
           PY
 
+      - name: Diagnose Fabric Loom version
+        run: |
+          echo "=== gradle.properties ==="
+          cat SpongeClient/gradle.properties
+          echo "=== Fabric Loom Maven versions ==="
+          curl -fsSL https://maven.fabricmc.net/net/fabricmc/fabric-loom/maven-metadata.xml | tail -n 35
+
       - name: Build JAR
         run: gradle -p SpongeClient --no-daemon clean build
 
