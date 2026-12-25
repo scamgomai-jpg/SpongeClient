@@ -30,43 +30,23 @@ jobs:
       - name: Inspect project Gradle configuration
         run: |
           echo "=== Gradle files ==="
-          find . -type f | grep -E '(^|/)(settings\.gradle(\.kts)?|build\.gradle(\.kts)?)$' || true
+          find . -type f | grep -E '(^|/)(settings\\.gradle(\\.kts)?|build\\.gradle(\\.kts)?)$' || true
           echo "=== Gradle configuration contents ==="
-          find . -type f | grep -E '(^|/)(settings\.gradle(\.kts)?|build\.gradle(\.kts)?)$' | while IFS= read -r f; do
+          find . -type f | grep -E '(^|/)(settings\\.gradle(\\.kts)?|build\\.gradle(\\.kts)?)$' | while IFS= read -r f; do
             echo "--- $f"
             sed -n '1,180p' "$f"
           done
 
-      - name: Fix Fabric Loom plugin resolution
+      - name: Diagnose Fabric Loom releases
         run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          p = Path('SpongeClient/settings.gradle')
-          s = p.read_text()
-          marker = 'pluginManagement {'
-          rule = '''pluginManagement {
-              resolutionStrategy {
-                  eachPlugin {
-                      if (requested.id.id == 'net.fabricmc.fabric-loom-remap') {
-                          useModule("net.fabricmc:fabric-loom:${requested.version}")
-                      }
-                  }
-              }
-          '''
-          if marker not in s:
-              raise SystemExit('pluginManagement block not found')
-          if 'useModule("net.fabricmc:fabric-loom:' not in s:
-              s = s.replace(marker, rule, 1)
-              p.write_text(s)
-          print(p.read_text())
-          PY
-
-      - name: Diagnose Fabric Loom version
-        run: |
-          echo "=== gradle.properties ==="
-          cat SpongeClient/gradle.properties
-          echo "=== Fabric Loom Maven versions ==="
-          curl -fsSL https://maven.fabricmc.net/net/fabricmc/fabric-loom/maven-metadata.xml | tail -n 35
+          echo "=== Requested Loom version ==="
+          grep '^loom_version=' SpongeClient/gradle.properties
+          echo "=== Available 1.14 / 1.13 / 1.12 releases ==="
+          curl -fsSL https://maven.fabricmc.net/net/fabricmc/fabric-loom/maven-metadata.xml | grep -E '<version>1\\.(14|13|12)(\\.|-)' | tail -n 40
+          echo "=== Requested artifact status ==="
+          curl -sS -o /dev/null -w 'fabric-loom 1.14.0 HTTP %{http_code}\\n' https://maven.fabricmc.net/net/fabricmc/fabric-loom/1.14.0/fabric-loom-1.14.0.pom
+          echo "=== Plugin marker status ==="
+          curl -sS -o /dev/null -w 'plugin marker 1.14.0 HTTP %{http_code}\\n' https://maven.fabricmc.net/net/fabricmc/fabric-loom-remap/net.fabricmc.fabric-loom-remap.gradle.plugin/1.14.0/net.fabricmc.fabric-loom-remap.gradle.plugin-1.14.0.pom
 
       - name: Build JAR
         run: gradle -p SpongeClient --no-daemon clean build
