@@ -59,6 +59,9 @@ jobs:
           print(Path('SpongeClient/build.gradle').read_text())
           PY
 
+      - name: Print source for compile diagnosis
+        run: sed -n '1,240p' SpongeClient/src/main/java/dev/sponge/client/SpongeClient.java
+
       - name: Build JAR
         run: gradle -p SpongeClient --no-daemon clean build --stacktrace
 
