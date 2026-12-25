@@ -29,9 +29,9 @@ jobs:
       - name: Inspect extracted project
         run: |
           echo "=== Gradle files ==="
-          find SpongeClient -type f \\( -name 'settings.gradle' -o -name 'settings.gradle.kts' -o -name 'build.gradle' -o -name 'build.gradle.kts' \\) -print
+          find SpongeClient -type f | grep -E '(^|/)(settings|build)\\.gradle(\\.kts)?$' || true
           echo "=== Build configuration ==="
-          for f in SpongeClient/settings.gradle SpongeClient/build.gradle SpongeClient/gradle.properties; do
+          for f in SpongeClient/settings.gradle SpongeClient/settings.gradle.kts SpongeClient/build.gradle SpongeClient/build.gradle.kts SpongeClient/gradle.properties; do
             if [ -f "$f" ]; then echo "--- $f"; sed -n '1,180p' "$f"; fi
           done
 
@@ -43,7 +43,7 @@ jobs:
           url = 'https://maven.fabricmc.net/net/fabricmc/fabric-loom/maven-metadata.xml'
           metadata = urllib.request.urlopen(url, timeout=30).read()
           versions = [v.text for v in ET.fromstring(metadata).findall('.//version')
-                      if v.text and re.fullmatch(r'1\\.\\d+\\.\\d+', v.text)]
+                      if v.text and re.fullmatch(r'1\.\d+\.\d+', v.text)]
           if not versions:
               raise SystemExit('No stable Fabric Loom versions found in Maven metadata')
           latest = max(versions, key=lambda v: tuple(map(int, v.split('.'))))
