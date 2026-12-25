@@ -37,6 +37,30 @@ jobs:
             sed -n '1,180p' "$f"
           done
 
+      - name: Fix Fabric Loom plugin resolution
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('SpongeClient/settings.gradle')
+          s = p.read_text()
+          marker = 'pluginManagement {'
+          rule = '''pluginManagement {
+              resolutionStrategy {
+                  eachPlugin {
+                      if (requested.id.id == 'net.fabricmc.fabric-loom-remap') {
+                          useModule("net.fabricmc:fabric-loom:${requested.version}")
+                      }
+                  }
+              }
+          '''
+          if marker not in s:
+              raise SystemExit('pluginManagement block not found')
+          if 'useModule("net.fabricmc:fabric-loom:' not in s:
+              s = s.replace(marker, rule, 1)
+              p.write_text(s)
+          print(p.read_text())
+          PY
+
       - name: Build JAR
         run: gradle -p SpongeClient --no-daemon clean build
 
