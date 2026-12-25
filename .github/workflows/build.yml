@@ -8,7 +8,6 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
-
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
@@ -27,29 +26,41 @@ jobs:
       - name: Extract project ZIP
         run: unzip -q SpongeClient-Fabric-1.21.11.zip -d .
 
-      - name: Inspect project Gradle configuration
+      - name: Inspect extracted project
         run: |
           echo "=== Gradle files ==="
-          find . -type f | grep -E '(^|/)(settings\\.gradle(\\.kts)?|build\\.gradle(\\.kts)?)$' || true
-          echo "=== Gradle configuration contents ==="
-          find . -type f | grep -E '(^|/)(settings\\.gradle(\\.kts)?|build\\.gradle(\\.kts)?)$' | while IFS= read -r f; do
-            echo "--- $f"
-            sed -n '1,180p' "$f"
+          find SpongeClient -type f \\( -name 'settings.gradle' -o -name 'settings.gradle.kts' -o -name 'build.gradle' -o -name 'build.gradle.kts' \\) -print
+          echo "=== Build configuration ==="
+          for f in SpongeClient/settings.gradle SpongeClient/build.gradle SpongeClient/gradle.properties; do
+            if [ -f "$f" ]; then echo "--- $f"; sed -n '1,180p' "$f"; fi
           done
 
-      - name: Diagnose Fabric Loom releases
+      - name: Select a published Fabric Loom release
         run: |
-          echo "=== Requested Loom version ==="
-          grep '^loom_version=' SpongeClient/gradle.properties
-          echo "=== Available 1.14 / 1.13 / 1.12 releases ==="
-          curl -fsSL https://maven.fabricmc.net/net/fabricmc/fabric-loom/maven-metadata.xml | grep -E '<version>1\\.(14|13|12)(\\.|-)' | tail -n 40
-          echo "=== Requested artifact status ==="
-          curl -sS -o /dev/null -w 'fabric-loom 1.14.0 HTTP %{http_code}\\n' https://maven.fabricmc.net/net/fabricmc/fabric-loom/1.14.0/fabric-loom-1.14.0.pom
-          echo "=== Plugin marker status ==="
-          curl -sS -o /dev/null -w 'plugin marker 1.14.0 HTTP %{http_code}\\n' https://maven.fabricmc.net/net/fabricmc/fabric-loom-remap/net.fabricmc.fabric-loom-remap.gradle.plugin/1.14.0/net.fabricmc.fabric-loom-remap.gradle.plugin-1.14.0.pom
+          python3 - <<'PY'
+          import re, urllib.request, xml.etree.ElementTree as ET
+          from pathlib import Path
+          url = 'https://maven.fabricmc.net/net/fabricmc/fabric-loom/maven-metadata.xml'
+          metadata = urllib.request.urlopen(url, timeout=30).read()
+          versions = [v.text for v in ET.fromstring(metadata).findall('.//version')
+                      if v.text and re.fullmatch(r'1\\.\\d+\\.\\d+', v.text)]
+          if not versions:
+              raise SystemExit('No stable Fabric Loom versions found in Maven metadata')
+          latest = max(versions, key=lambda v: tuple(map(int, v.split('.'))))
+          p = Path('SpongeClient/gradle.properties')
+          s = p.read_text()
+          s, n = re.subn(r'(?m)^loom_version=.*$', 'loom_version=' + latest, s)
+          if n != 1:
+              raise SystemExit('Expected exactly one loom_version entry')
+          p.write_text(s)
+          print('Selected published Fabric Loom version:', latest)
+          print('Updated gradle.properties')
+          print('--- build.gradle ---')
+          print(Path('SpongeClient/build.gradle').read_text())
+          PY
 
       - name: Build JAR
-        run: gradle -p SpongeClient --no-daemon clean build
+        run: gradle -p SpongeClient --no-daemon clean build --stacktrace
 
       - name: Upload JAR
         uses: actions/upload-artifact@v4
